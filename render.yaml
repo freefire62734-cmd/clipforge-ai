@@ -1,0 +1,33 @@
+# Free Render Docker web service for ClipForge AI backend.
+# No credit card required. The free plan sleeps after 15 idle minutes and
+# wakes on the next request (about 1 minute).
+services:
+  - type: web
+    name: clipforge-ai
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENV
+        value: production
+      - key: WHISPER_MODEL
+        value: tiny
+      - key: WHISPER_DEVICE
+        value: cpu
+      - key: WHISPER_COMPUTE_TYPE
+        value: int8
+      - key: MAX_CONCURRENT_JOBS
+        value: "1"
+      - key: MAX_UPLOAD_MB
+        value: "100"
+      - key: YOUTUBE_MAX_FILE_MB
+        value: "100"
+      - key: CORS_ORIGINS
+        value: https://clipforge-ai.vercel.app
+      - key: PAYMENT_RETURN_URL
+        value: ""
+      - key: PAYMENT_CANCEL_URL
+        value: ""
