@@ -1,0 +1,86 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+pip-wheel-metadata/
+
+# ===== Environment / secrets =====
+.env
+.env.*
+!.env.example
+!.env.local.example
+frontend/.env.local
+
+# ===== Node / Next.js =====
+node_modules/
+.next/
+out/
+build/
+dist/
+.npm/
+.yarn/
+*.tsbuildinfo
+next-env.d.ts
+
+# ===== ClipForge runtime data =====
+backend/storage/uploads/*
+backend/storage/processed/*
+backend/storage/*.db
+backend/storage/*.sqlite3
+backend/storage/*.db-*
+!backend/storage/uploads/.gitkeep
+!backend/storage/processed/.gitkeep
+
+# Large temp videos and render artifacts anywhere in the tree
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.flv
+*.wmv
+*.m4v
+*.part
+*.ytdl
+*.tmp
+*.temp
+
+# ===== Logs =====
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+
+# ===== Testing / caches =====
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.celerybeat-schedule
+
+# ===== OS / editor =====
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===== Docker / HF local build artifacts =====
+*.tar
+*.tar.gz
+
+# Ephemeral local tunnel URLs (regenerated on each restart)
+LIVE_URLS.txt
+
+# Local HF Space clone used during deployment
+hf-space-clone/
