@@ -42,6 +42,8 @@ function readStoredContext(): ApiUserContext | null {
 
 function authHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra || {});
+  // LocalTunnel otherwise returns a 511 password interstitial to browsers.
+  headers.set("bypass-tunnel-reminder", "true");
   const ctx = apiUserContext || readStoredContext();
   if (ctx) {
     headers.set("X-ClipForge-User-Id", ctx.id);
@@ -101,7 +103,7 @@ export const api = {
   ping: async (): Promise<boolean> => {
     const { signal, cancel } = withTimeout(2000);
     try {
-      const res = await fetch(`${API_BASE}/api/health`, { cache: "no-store", signal });
+      const res = await fetch(`${API_BASE}/api/health`, { cache: "no-store", signal, headers: authHeaders() });
       return res.ok;
     } catch {
       return false;
