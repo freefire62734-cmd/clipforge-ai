@@ -83,6 +83,7 @@ class Settings:
             r"|^https://[a-zA-Z0-9-]+\.hf\.space$"
             r"|^https://[a-zA-Z0-9-]+\.trycloudflare\.com$"
             r"|^https://[a-zA-Z0-9-]+\.app\.lhr\.life$"
+            r"|^https://[a-zA-Z0-9-]+\.loca\.lt$"
         )
         local_regex = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
         default_regex = f"{local_regex}|{cloud_regex}" if self.env.lower() != "production" else cloud_regex
