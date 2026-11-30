@@ -1,5 +1,10 @@
 # ClipForge AI — 100% Free 24/7 Cloud Deployment
 
+> **Update 2026-11-30:** Read `CLOUD_STATUS.md` first. The frontend is live on Vercel, but
+> Hugging Face and Render now block free Docker/compute creation on this account/current
+> policy. This guide is kept for the exact commands to use once a free backend host is
+> available (HF free eligibility for `NOT4LI` starts 2026-12-28).
+
 This guide deploys ClipForge AI with **zero credit card** and **zero paid tiers**:
 
 | Layer | Platform | What it hosts | Cost |
