@@ -13,7 +13,9 @@
 | GitHub repo | Pushed, clean | https://github.com/freefire62734-cmd/clipforge-ai |
 
 Verified production environment variables:
-- `NEXT_PUBLIC_API_URL` = currently the temporary local tunnel backend.
+- `NEXT_PUBLIC_API_URL` = the **current temporary backend tunnel** (see `LIVE_URLS.txt`).
+  The frontend is redeployed whenever that tunnel changes; a tunnel restart breaks the
+  old URL, so re-run the Vercel env update below after each `START_PUBLIC.ps1` run.
 - `NEXT_PUBLIC_SITE_URL` = `https://clipforge-ai-flame.vercel.app`.
 
 ## Backend: permanent 24/7 free hosting is currently blocked
@@ -127,7 +129,20 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\freef\OneDrive\Documents\Defa
 ```
 
 Fresh URLs are written to `LIVE_URLS.txt`. Cloudflared quick tunnels are used first;
-LocalTunnel is the fallback. These URLs change on every restart.
+LocalTunnel is the fallback. These URLs change on every restart. The backend allows
+`*.loca.lt`, `*.trycloudflare.com`, `*.app.lhr.life`, `*.hf.space`, and `*.vercel.app`
+origins in CORS.
+
+After each restart, point the permanent frontend at the new backend URL and redeploy
+(replace `<BACKEND_URL>` with the `Backend:` line from `LIVE_URLS.txt`):
+
+```powershell
+$tok = "<your Vercel token>"
+cd "C:\Users\freef\OneDrive\Documents\Default Project\clipforge-ai\frontend"
+vercel env rm NEXT_PUBLIC_API_URL production --confirm-name NEXT_PUBLIC_API_URL --token $tok
+"<BACKEND_URL>" | vercel env add NEXT_PUBLIC_API_URL production --token $tok
+vercel --prod --yes --token $tok
+```
 
 ---
 
