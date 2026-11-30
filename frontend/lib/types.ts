@@ -30,6 +30,8 @@ export type Video = {
   created_at: string;
   updated_at: string;
   clips: Clip[];
+  /** True for jobs saved in the browser while the local worker is offline. */
+  offline_queued?: boolean;
 };
 
 export type DashboardStats = {

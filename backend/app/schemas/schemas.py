@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserOut(BaseModel):
@@ -68,6 +68,27 @@ class YouTubeUploadRequest(BaseModel):
 
 class PlanUpdateRequest(BaseModel):
     plan: str  # free | pro
+
+
+class AuthSignUpRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    email: str = Field(..., min_length=3, max_length=255)
+    password_hash: str = Field(..., alias="passwordHash", min_length=64, max_length=128)
+    name: str = Field("", max_length=120)
+    client_id: str | None = Field(None, alias="id", max_length=32)
+    plan: str = "free"
+
+
+class AuthSignInRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    email: str = Field(..., min_length=3, max_length=255)
+    password_hash: str = Field(..., alias="passwordHash", min_length=64, max_length=128)
+
+
+class AuthSyncRequest(AuthSignUpRequest):
+    pass
 
 
 class DashboardStats(BaseModel):

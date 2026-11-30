@@ -8,9 +8,10 @@ type Props = {
   onUploadFile: (file: File, style: string, language: string) => Promise<void>;
   onUploadYoutube: (url: string, style: string, language: string) => Promise<void>;
   busy: boolean;
+  workerStatus: "online" | "offline" | null;
 };
 
-export default function UploadPanel({ plan, styles, onUploadFile, onUploadYoutube, busy }: Props) {
+export default function UploadPanel({ plan, styles, onUploadFile, onUploadYoutube, busy, workerStatus }: Props) {
   const [mode, setMode] = useState<"file" | "youtube">("file");
   const [file, setFile] = useState<File | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState("");
@@ -140,6 +141,12 @@ export default function UploadPanel({ plan, styles, onUploadFile, onUploadYoutub
           </label>
 
           <div className="muted small">Free: 3 uploads, 5 clips total, watermark. Pro: no watermark, HD, all styles (Rs. 2,000/mo design).</div>
+          {workerStatus && (
+            <div className={`worker-badge ${workerStatus}`}>
+              <span className="dot" />
+              {workerStatus === "online" ? "Video Worker Online" : "Cloud Mode — Local Video Worker Offline"}
+            </div>
+          )}
           {err && <div className="error">{err}</div>}
           <button className="btn primary" disabled={busy} type="submit">
             {busy ? "Processing..." : mode === "file" ? "Upload & Process" : "Fetch YouTube & Process"}

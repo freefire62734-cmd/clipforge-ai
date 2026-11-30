@@ -14,6 +14,9 @@ CORS origins, limits and retention settings come from `.env` files.
 - **Storage:** Local filesystem
 
 ## Features (MVP)
+- Mandatory browser-local Sign In / Create Account gate on the cloud frontend
+- Offline-safe account sessions, demo plan switching, history, and stats
+- Silent Windows `ClipForgeAI-Worker` task with automatic Vercel API URL updates
 - Modern dark dashboard
 - Upload MP4/MOV videos (validated type/size)
 - Processing progress indicator

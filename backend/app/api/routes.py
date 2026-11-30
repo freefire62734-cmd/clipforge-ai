@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, Depends, Request, UploadFile, File, Form, HTTPException, BackgroundTasks, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -15,18 +15,9 @@ from ..services.cleanup import ACTIVE_STATUSES, free_space_gb, run_cleanup
 from ..services.processor import process_video_job
 from ..services.subtitles import available_styles
 from ..services.youtube import validate_youtube_url
+from .user_context import resolve_user
 
 router = APIRouter()
-
-
-def get_or_create_default_user(db: Session) -> User:
-    user = db.query(User).filter(User.email == "local@clipforge.ai").first()
-    if not user:
-        user = User(email="local@clipforge.ai", name="Local User", plan="free")
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
 
 
 def video_to_out(v: Video, request_base: str = "") -> VideoOut:
@@ -47,16 +38,16 @@ def health():
 
 
 @router.get("/me", response_model=UserOut)
-def me(db: Session = Depends(get_db)):
-    return get_or_create_default_user(db)
+def me(request: Request, db: Session = Depends(get_db)):
+    return resolve_user(request, db)
 
 
 @router.post("/me/plan", response_model=UserOut)
-def update_plan(payload: PlanUpdateRequest, db: Session = Depends(get_db)):
+def update_plan(payload: PlanUpdateRequest, request: Request, db: Session = Depends(get_db)):
     plan = payload.plan.lower().strip()
     if plan not in {"free", "pro"}:
         raise HTTPException(status_code=400, detail="Plan must be 'free' or 'pro'.")
-    user = get_or_create_default_user(db)
+    user = resolve_user(request, db)
     user.plan = plan
     db.commit()
     db.refresh(user)
@@ -80,8 +71,8 @@ def subtitle_styles(plan: str = Query("free")):
 
 
 @router.get("/dashboard", response_model=DashboardStats)
-def dashboard(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def dashboard(request: Request, db: Session = Depends(get_db)):
+    user = resolve_user(request, db)
     total_videos = db.query(func.count(Video.id)).filter(Video.user_id == user.id).scalar() or 0
     total_clips = db.query(func.count(Clip.id)).join(Video, Clip.video_id == Video.id).filter(Video.user_id == user.id).scalar() or 0
     processing_videos = db.query(func.count(Video.id)).filter(Video.user_id == user.id, Video.status.in_(["queued","validating","transcribing","analyzing","rendering"])).scalar() or 0
@@ -105,15 +96,15 @@ def dashboard(db: Session = Depends(get_db)):
 
 
 @router.get("/videos", response_model=list[VideoOut])
-def list_videos(db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def list_videos(request: Request, db: Session = Depends(get_db)):
+    user = resolve_user(request, db)
     videos = db.query(Video).filter(Video.user_id == user.id).order_by(Video.created_at.desc()).all()
     return [video_to_out(v) for v in videos]
 
 
 @router.get("/videos/{video_id}", response_model=VideoOut)
-def get_video(video_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def get_video(video_id: str, request: Request, db: Session = Depends(get_db)):
+    user = resolve_user(request, db)
     video = db.query(Video).filter(Video.id == video_id, Video.user_id == user.id).first()
     if not video:
         raise HTTPException(status_code=404, detail="Video not found.")
@@ -154,12 +145,13 @@ def _guard_storage() -> None:
 @router.post("/videos/upload", response_model=UploadResponse)
 async def upload_video(
     background_tasks: BackgroundTasks,
+    request: Request,
     file: UploadFile = File(...),
     subtitle_style: str = Form("bold_yellow"),
     subtitle_language: str = Form("auto"),
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
+    user = resolve_user(request, db)
     _enforce_plan_limits(db, user)
     _guard_processing_capacity(db)
     _guard_storage()
@@ -204,9 +196,10 @@ async def upload_video(
 async def upload_youtube(
     payload: YouTubeUploadRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    user = get_or_create_default_user(db)
+    user = resolve_user(request, db)
     _enforce_plan_limits(db, user)
     _guard_processing_capacity(db)
     _guard_storage()
@@ -243,8 +236,8 @@ async def upload_youtube(
 
 
 @router.get("/clips/{clip_id}/download")
-def download_clip(clip_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def download_clip(clip_id: str, request: Request, db: Session = Depends(get_db)):
+    user = resolve_user(request, db)
     clip = db.query(Clip).join(Video, Clip.video_id == Video.id).filter(Clip.id == clip_id, Video.user_id == user.id).first()
     if not clip or not clip.output_path:
         raise HTTPException(status_code=404, detail="Clip not found.")
@@ -255,9 +248,9 @@ def download_clip(clip_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/clips/{clip_id}/preview")
-def preview_clip(clip_id: str, db: Session = Depends(get_db)):
+def preview_clip(clip_id: str, request: Request, db: Session = Depends(get_db)):
     # Same as download for local MVP; browser video tag can stream via range requests from FileResponse? Starlette supports it.
-    user = get_or_create_default_user(db)
+    user = resolve_user(request, db)
     clip = db.query(Clip).join(Video, Clip.video_id == Video.id).filter(Clip.id == clip_id, Video.user_id == user.id).first()
     if not clip or not clip.output_path:
         raise HTTPException(status_code=404, detail="Clip not found.")
@@ -268,8 +261,8 @@ def preview_clip(clip_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/videos/{video_id}")
-def delete_video(video_id: str, db: Session = Depends(get_db)):
-    user = get_or_create_default_user(db)
+def delete_video(video_id: str, request: Request, db: Session = Depends(get_db)):
+    user = resolve_user(request, db)
     video = db.query(Video).filter(Video.id == video_id, Video.user_id == user.id).first()
     if not video:
         raise HTTPException(status_code=404, detail="Video not found.")

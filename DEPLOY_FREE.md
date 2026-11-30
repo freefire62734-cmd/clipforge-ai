@@ -4,6 +4,10 @@
 > Hugging Face and Render now block free Docker/compute creation on this account/current
 > policy. This guide is kept for the exact commands to use once a free backend host is
 > available (HF free eligibility for `NOT4LI` starts 2026-12-28).
+>
+> The current free setup uses the hidden Windows task `ClipForgeAI-Worker` for the
+> backend/tunnel and Vercel for the standalone cloud frontend. Run `INSTALL_WORKER.ps1`
+> once after logon; it publishes the tunnel URL to Vercel automatically.
 
 This guide deploys ClipForge AI with **zero credit card** and **zero paid tiers**:
 

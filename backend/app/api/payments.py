@@ -22,19 +22,10 @@ from ..services.payments import (
     get_provider,
     list_provider_info,
 )
+from .user_context import resolve_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-def _default_user(db: Session) -> User:
-    user = db.query(User).filter(User.email == "local@clipforge.ai").first()
-    if not user:
-        user = User(email="local@clipforge.ai", name="Local User", plan="free")
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
 
 
 @router.get("/payments/providers", response_model=list[PaymentProviderOut])
@@ -43,13 +34,13 @@ def payment_providers():
 
 
 @router.post("/payments/checkout", response_model=CheckoutOut)
-def create_checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
+def create_checkout(payload: CheckoutRequest, request: Request, db: Session = Depends(get_db)):
     try:
         provider = get_provider(payload.provider)
     except PaymentProviderNotConfigured as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    user = _default_user(db)
+    user = resolve_user(request, db)
     order = PaymentOrder(
         id=uid(),
         user_id=user.id,

@@ -5,8 +5,9 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .core.config import settings
-from .core.database import Base, engine
+from .core.database import ensure_schema
 from .api.routes import router
+from .api.auth import router as auth_router
 from .api.payments import router as payments_router
 from .services.cleanup import run_cleanup
 from .services.processor import recover_interrupted_jobs
@@ -31,9 +32,10 @@ async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=500, content={"detail": "Internal server error. Check backend logs."})
 
 
-Base.metadata.create_all(bind=engine)
+ensure_schema()
 
 app.include_router(router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
 app.include_router(payments_router, prefix="/api")
 
 

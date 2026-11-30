@@ -13,10 +13,19 @@
 | GitHub repo | Pushed, clean | https://github.com/freefire62734-cmd/clipforge-ai |
 
 Verified production environment variables:
-- `NEXT_PUBLIC_API_URL` = the **current temporary backend tunnel** (see `LIVE_URLS.txt`).
-  The frontend is redeployed whenever that tunnel changes; a tunnel restart breaks the
-  old URL, so re-run the Vercel env update below after each `START_PUBLIC.ps1` run.
+- `NEXT_PUBLIC_API_URL` = the **current backend tunnel**, updated automatically by the
+  hidden `ClipForgeAI-Worker` Scheduled Task whenever the tunnel URL changes.
 - `NEXT_PUBLIC_SITE_URL` = `https://clipforge-ai-flame.vercel.app`.
+- `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` = the Search Console HTML-tag code.
+
+Cloud-standalone behaviour:
+- Every visitor must **Sign In** or **Create Account** before the dashboard opens.
+- Accounts and the active session live in `localStorage`; passwords are stored only as a
+  deterministic PBKDF2 verifier, never in plain text.
+- Sign In, Sign Up, Sign Out, demo Free/Pro switching, history, and stats work with the
+  PC and tunnel completely offline. Backend sync is best effort and silent.
+- Worker status is shown only after a video job is submitted: **Video Worker Online** or
+  **Cloud Mode — Local Video Worker Offline**. No load-time fetch errors are displayed.
 
 ## Backend: permanent 24/7 free hosting is currently blocked
 
@@ -120,29 +129,33 @@ render services create `
 
 ---
 
-## Local free tunnel (temporary, while this PC is online)
+## Silent Windows background worker
 
-Run:
+`ClipForgeAI-Worker` is a hidden Scheduled Task that starts at user logon and restarts
+on failure. It runs `WORKER.ps1`, which keeps the backend on `127.0.0.1:8002`, publishes
+a public tunnel, writes `LIVE_URLS.txt`, and repoints/redeploys Vercel whenever the
+tunnel URL changes.
+
+Install or repair it with:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\freef\OneDrive\Documents\Default Project\clipforge-ai\START_PUBLIC.ps1"
+powershell -ExecutionPolicy Bypass -File "C:\Users\freef\OneDrive\Documents\Default Project\clipforge-ai\INSTALL_WORKER.ps1"
 ```
 
-Fresh URLs are written to `LIVE_URLS.txt`. Cloudflared quick tunnels are used first;
-LocalTunnel is the fallback. These URLs change on every restart. The backend allows
+`START_PUBLIC.ps1` now calls that installer and waits for a fresh URL. The previous
+visible manual stack is preserved as `START_PUBLIC_LOCAL.ps1`.
+
+State and logs:
+
+- `%LOCALAPPDATA%\ClipForgeAI\config.json` — contains the Vercel token (never committed).
+- `%LOCALAPPDATA%\ClipForgeAI\worker.log` — worker activity.
+- `%LOCALAPPDATA%\ClipForgeAI\backend.err` — backend output.
+- `LIVE_URLS.txt` — current permanent frontend URL and backend tunnel URL.
+
+Cloudflared quick tunnels are tried first; LocalTunnel (`clipforge-ai-worker` subdomain,
+then random fallback) is used when Cloudflared is unavailable. The backend allows
 `*.loca.lt`, `*.trycloudflare.com`, `*.app.lhr.life`, `*.hf.space`, and `*.vercel.app`
 origins in CORS.
-
-After each restart, point the permanent frontend at the new backend URL and redeploy
-(replace `<BACKEND_URL>` with the `Backend:` line from `LIVE_URLS.txt`):
-
-```powershell
-$tok = "<your Vercel token>"
-cd "C:\Users\freef\OneDrive\Documents\Default Project\clipforge-ai\frontend"
-vercel env rm NEXT_PUBLIC_API_URL production --confirm-name NEXT_PUBLIC_API_URL --token $tok
-"<BACKEND_URL>" | vercel env add NEXT_PUBLIC_API_URL production --token $tok
-vercel --prod --yes --token $tok
-```
 
 ---
 

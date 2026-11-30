@@ -18,6 +18,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120), default="Local User")
     plan: Mapped[str] = mapped_column(String(20), default="free")  # free | pro
+    # Browser-derived PBKDF2 verifier. The raw password never reaches the API.
+    password_hash: Mapped[str | None] = mapped_column(String(128), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     videos: Mapped[list["Video"]] = relationship(back_populates="user", cascade="all, delete-orphan")

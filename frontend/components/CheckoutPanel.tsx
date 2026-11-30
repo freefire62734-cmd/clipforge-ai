@@ -16,6 +16,7 @@ export default function CheckoutPanel({ onClose, onPaid }: Props) {
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const onPaidRef = useRef(onPaid);
   const notifiedRef = useRef(false);
@@ -26,11 +27,21 @@ export default function CheckoutPanel({ onClose, onPaid }: Props) {
 
   useEffect(() => {
     let alive = true;
-    api
-      .paymentProviders()
-      .then((list) => { if (alive) setProviders(list); })
-      .catch((e: any) => { if (alive) setErr(e?.message || "Could not load payment methods."); })
-      .finally(() => { if (alive) setLoading(false); });
+    (async () => {
+      if (!(await api.ping())) {
+        if (alive) setNotice("Payment methods are shown when the local worker is online. No charge is made here.");
+        if (alive) setLoading(false);
+        return;
+      }
+      try {
+        const list = await api.paymentProviders();
+        if (alive) setProviders(list);
+      } catch {
+        if (alive) setNotice("Payment methods could not be loaded. No charge has been made.");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
     return () => { alive = false; };
   }, []);
 
@@ -93,6 +104,7 @@ export default function CheckoutPanel({ onClose, onPaid }: Props) {
         </div>
 
         {err && <div className="error banner">{err}</div>}
+        {notice && <div className="soft-notice">{notice}</div>}
         {loading && <div className="muted">Loading payment methods…</div>}
 
         <div className="provider-grid">
