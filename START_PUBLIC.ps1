@@ -106,6 +106,7 @@ Write-Host "[4/6] Pointing frontend at public backend and rebuilding..."
 Set-Content -Path (Join-Path $frontend ".env.local") -Value @(
   "NEXT_PUBLIC_API_URL=$backendUrl"
   "NEXT_PUBLIC_API_PORT=8002"
+  "NEXT_PUBLIC_SITE_URL=https://clipforge-ai-flame.vercel.app"
 )
 Push-Location $frontend
 npm run build
