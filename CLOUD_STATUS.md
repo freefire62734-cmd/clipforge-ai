@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Frontend (Vercel) | **LIVE production** | https://clipforge-ai-flame.vercel.app |
 | Alternate Vercel URL | LIVE | https://clipforge-ai-ali-7ac3.vercel.app |
-| Latest deployment | READY | `dpl_VbUJqNdTC6uC6Bv1KQNfvRUadWjk` |
+| Latest deployment | READY | `dpl_TBvt9EU71FTbACme3njFoxCrPyJv` |
 | `robots.txt` | HTTP 200 | https://clipforge-ai-flame.vercel.app/robots.txt |
 | `sitemap.xml` | HTTP 200 | https://clipforge-ai-flame.vercel.app/sitemap.xml |
 | Canonical URL | Correct | `https://clipforge-ai-flame.vercel.app` |
@@ -146,13 +146,22 @@ vercel --prod --yes --token $tok
 
 ---
 
-## Google Search Console — exact next step
+## Google Search Console — status
+
+Completed on 2026-11-30 for the account `freefire62734@gmail.com`:
+
+1. URL-prefix property added: `https://clipforge-ai-flame.vercel.app`.
+2. Verification method: **HTML tag**. Live homepage contains:
+   `<meta name="google-site-verification" content="pkAugfHKI_KBMWTrfAHFsFb22BUQ4Jbck9JF9tPE9Ps" />`
+   The value is also set in Vercel Production as `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`.
+3. Search Console shows **Ownership verified**.
+4. Sitemap submitted: `sitemap.xml` → **Success**, 1 discovered page, 0 videos.
+5. URL Inspection was run for the homepage and **Request indexing** was clicked. Google
+   replied: *"Quota Exceeded — try submitting this again tomorrow."* The sitemap is already
+   submitted, so Google will still discover the site from it during normal crawling.
+
+To retry manual indexing tomorrow:
 
 1. Open https://search.google.com/search-console
-2. **Add property** → **URL prefix** → paste:
-   `https://clipforge-ai-flame.vercel.app`
-3. Choose **HTML tag** verification and copy only the code inside `content="..."`.
-4. Send me that code. I will add it as `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and redeploy.
-5. In Search Console → **Sitemaps**, submit:
-   `sitemap.xml`
-6. Use **URL Inspection** → paste the homepage URL → **Request indexing**.
+2. Select `https://clipforge-ai-flame.vercel.app`
+3. **URL inspection** → paste `https://clipforge-ai-flame.vercel.app/` → **Request indexing**.
