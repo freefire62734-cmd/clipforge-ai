@@ -24,7 +24,7 @@ was checked on 2026-11-30:
 | Host | Result |
 | --- | --- |
 | Hugging Face Docker Space | `402 Payment Required`: *"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription."* |
-| Hugging Face ZeroGPU (free) | Account must be at least **30 days old**. This account (`NOT4LI`) is newer. |
+| Hugging Face ZeroGPU (free) | Account must be at least **30 days old**. `NOT4LI` was created `2026-11-28T11:45:19Z`, so free eligibility starts **2026-12-28T11:45:19Z**. |
 | Render free Docker | `402 Payment information is required to complete this request.` |
 | Koyeb | Now paid-only after joining Mistral AI. |
 | Cloudflare Containers | Requires the $5/mo Workers Paid plan. |
