@@ -99,7 +99,8 @@ function Get-VercelToken {
 
 function Publish-ApiUrl([string]$backendUrl) {
   Write-LiveFile $backendUrl
-  $last = (Get-Content -Path $lastUrlFile -Raw -ErrorAction SilentlyContinue).Trim()
+  $last = ""
+  if (Test-Path $lastUrlFile) { $last = (Get-Content -Path $lastUrlFile -Raw -ErrorAction SilentlyContinue).Trim() }
   if ($last -eq $backendUrl) {
     Log "Tunnel URL unchanged: $backendUrl"
     return
@@ -112,17 +113,28 @@ function Publish-ApiUrl([string]$backendUrl) {
   }
 
   Log "Publishing new backend URL to Vercel: $backendUrl"
+  $previousPreference = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
     Push-Location $frontend
-    & vercel env rm NEXT_PUBLIC_API_URL production --confirm-name NEXT_PUBLIC_API_URL --token $token 2>&1 | Out-Null
-    $backendUrl | & vercel env add NEXT_PUBLIC_API_URL production --token $token 2>&1 | Out-Null
-    & vercel --prod --yes --token $token 2>&1 | Out-Null
+    $removeOutput = & vercel env rm NEXT_PUBLIC_API_URL production --confirm-name NEXT_PUBLIC_API_URL --token $token 2>&1
+    $removeExit = $LASTEXITCODE
+    $addOutput = $backendUrl | & vercel env add NEXT_PUBLIC_API_URL production --token $token 2>&1
+    $addExit = $LASTEXITCODE
+    $deployOutput = & vercel --prod --yes --token $token 2>&1
+    $deployExit = $LASTEXITCODE
     Pop-Location
+    Log "vercel env rm exit=$removeExit :: $((($removeOutput | Out-String).Trim()) -replace '\s+', ' ')"
+    Log "vercel env add exit=$addExit :: $((($addOutput | Out-String).Trim()) -replace '\s+', ' ')"
+    Log "vercel deploy exit=$deployExit :: $((($deployOutput | Out-String).Trim()) -replace '\s+', ' ')"
+    if ($addExit -ne 0 -or $deployExit -ne 0) { throw "Vercel CLI failed (add=$addExit deploy=$deployExit)" }
     Set-Content -Path $lastUrlFile -Value $backendUrl
     Log "Vercel redeployed with $backendUrl"
   } catch {
     Pop-Location
     Log "Vercel publish failed: $($_.Exception.Message)"
+  } finally {
+    $ErrorActionPreference = $previousPreference
   }
 }
 
