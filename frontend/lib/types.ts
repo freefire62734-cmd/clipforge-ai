@@ -61,6 +61,8 @@ export type PaymentProvider = {
   label: string;
   enabled: boolean;
   detail: string;
+  manual_available?: boolean;
+  checkout_available?: boolean;
 };
 
 export type Checkout = {
@@ -71,6 +73,7 @@ export type Checkout = {
   status: string;
   checkout_url: string | null;
   instructions: string;
+  manual_available?: boolean;
 };
 
 export type PaymentOrder = {
@@ -79,6 +82,26 @@ export type PaymentOrder = {
   amount: number;
   currency: string;
   status: string;
+  sender_number?: string | null;
+  transaction_id?: string | null;
+  review_note?: string | null;
   created_at: string;
+  updated_at?: string | null;
+  reviewed_at?: string | null;
   paid_at: string | null;
+};
+
+export type PaymentConfig = {
+  jazzcash_number: string;
+  jazzcash_iban: string;
+  account_title: string;
+  card_checkout_url: string;
+  amount: number;
+  currency: string;
+};
+
+export type AdminPaymentOrder = PaymentOrder & {
+  user_email: string;
+  user_name: string;
+  user_plan: string;
 };

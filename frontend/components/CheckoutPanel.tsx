@@ -1,151 +1,327 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { Checkout, PaymentProvider } from "@/lib/types";
+import { loadLocalPayments, upsertLocalPayment } from "@/lib/paymentStore";
+import { Checkout, PaymentConfig, PaymentOrder, PaymentProvider, User } from "@/lib/types";
 
 type Props = {
+  user: User;
   onClose: () => void;
   onPaid: () => void;
 };
 
-export default function CheckoutPanel({ onClose, onPaid }: Props) {
+type Method = "jazzcash" | "easypaisa" | "nayapay" | "card";
+
+const METHODS: { id: Method; label: string }[] = [
+  { id: "jazzcash", label: "JazzCash" },
+  { id: "easypaisa", label: "EasyPaisa" },
+  { id: "nayapay", label: "NayaPay" },
+  { id: "card", label: "Debit Card" },
+];
+
+const FALLBACK_CONFIG: PaymentConfig = {
+  jazzcash_number: (process.env.NEXT_PUBLIC_JAZZCASH_NUMBER || "").trim(),
+  jazzcash_iban: (process.env.NEXT_PUBLIC_JAZZCASH_IBAN || "").trim(),
+  account_title: (process.env.NEXT_PUBLIC_ACCOUNT_TITLE || "").trim(),
+  card_checkout_url: (process.env.NEXT_PUBLIC_CARD_CHECKOUT_URL || "").trim(),
+  amount: 2000,
+  currency: "PKR",
+};
+
+function uid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.padEnd(32, "0").slice(0, 32);
+}
+
+function providerLabel(id: string): string {
+  return METHODS.find((m) => m.id === id)?.label || id;
+}
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="btn ghost small"
+      disabled={!value}
+      onClick={async () => {
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        } catch {}
+      }}
+    >
+      {copied ? "Copied" : label}
+    </button>
+  );
+}
+
+export default function CheckoutPanel({ user, onClose, onPaid }: Props) {
+  const [method, setMethod] = useState<Method>("jazzcash");
   const [providers, setProviders] = useState<PaymentProvider[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [config, setConfig] = useState<PaymentConfig>(FALLBACK_CONFIG);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [order, setOrder] = useState<PaymentOrder | null>(null);
+  const [senderNumber, setSenderNumber] = useState("");
+  const [transactionId, setTransactionId] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  const onPaidRef = useRef(onPaid);
-  const notifiedRef = useRef(false);
-
-  useEffect(() => {
-    onPaidRef.current = onPaid;
-  }, [onPaid]);
+  const activeProvider = useMemo(() => providers.find((p) => p.id === method), [providers, method]);
+  const cardGatewayUrl = config.card_checkout_url || checkout?.checkout_url || (activeProvider?.checkout_available ? checkout?.checkout_url : null);
 
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (!(await api.ping())) {
-        if (alive) setNotice("Payment methods are shown when the local worker is online. No charge is made here.");
-        if (alive) setLoading(false);
+      const online = await api.ping();
+      if (!online) {
+        if (alive) setMessage("Cloud Mode: worker is offline. You can still submit your TID; it will sync for admin review when the worker comes online.");
         return;
       }
       try {
-        const list = await api.paymentProviders();
-        if (alive) setProviders(list);
+        const [providerList, remoteConfig] = await Promise.all([api.paymentProviders(), api.paymentConfig()]);
+        if (!alive) return;
+        setProviders(providerList);
+        setConfig({
+          jazzcash_number: remoteConfig.jazzcash_number || FALLBACK_CONFIG.jazzcash_number,
+          jazzcash_iban: remoteConfig.jazzcash_iban || FALLBACK_CONFIG.jazzcash_iban,
+          account_title: remoteConfig.account_title || FALLBACK_CONFIG.account_title,
+          card_checkout_url: remoteConfig.card_checkout_url || FALLBACK_CONFIG.card_checkout_url,
+          amount: remoteConfig.amount || FALLBACK_CONFIG.amount,
+          currency: remoteConfig.currency || "PKR",
+        });
       } catch {
-        if (alive) setNotice("Payment methods could not be loaded. No charge has been made.");
-      } finally {
-        if (alive) setLoading(false);
+        if (alive) setMessage("Could not load live payment config. You can still submit a manual TID.");
       }
     })();
     return () => { alive = false; };
   }, []);
 
   const refreshStatus = useCallback(async (orderId: string) => {
-    const order = await api.paymentOrder(orderId);
-    setStatus(order.status);
-    if (order.status === "paid" && !notifiedRef.current) {
-      notifiedRef.current = true;
-      onPaidRef.current();
+    if (!(await api.ping())) return "pending";
+    try {
+      const remote = await api.paymentOrder(orderId);
+      setOrder(remote);
+      setStatus(remote.status);
+      upsertLocalPayment(user.id, remote);
+      if (remote.status === "paid") onPaid();
+      return remote.status;
+    } catch {
+      return "pending";
     }
-    return order.status;
-  }, []);
+  }, [onPaid, user.id]);
 
   useEffect(() => {
-    if (!checkout) return;
+    if (!checkout?.order_id) return;
     let alive = true;
-    const poll = () => {
-      refreshStatus(checkout.order_id).catch(() => {});
-    };
+    const poll = () => { void refreshStatus(checkout.order_id); };
     poll();
-    const timer = setInterval(() => { if (alive) poll(); }, 2500);
+    const timer = setInterval(() => { if (alive) poll(); }, 4000);
     return () => { alive = false; clearInterval(timer); };
-  }, [checkout, refreshStatus]);
+  }, [checkout?.order_id, refreshStatus]);
 
-  const startCheckout = async (providerId: string) => {
-    setErr(null);
-    setBusy(providerId);
-    notifiedRef.current = false;
+  const ensureOrder = useCallback(async (): Promise<Checkout> => {
+    if (checkout && checkout.provider === method) return checkout;
+    if (await api.ping()) {
+      const created = await api.createCheckout(method);
+      setCheckout(created);
+      setStatus(created.status);
+      upsertLocalPayment(user.id, {
+        id: created.order_id,
+        provider: created.provider,
+        amount: created.amount,
+        currency: created.currency,
+        status: created.status,
+        created_at: new Date().toISOString(),
+        paid_at: null,
+      });
+      return created;
+    }
+    const local: Checkout = {
+      order_id: uid(),
+      provider: method,
+      amount: config.amount,
+      currency: config.currency,
+      status: "pending",
+      checkout_url: method === "card" ? config.card_checkout_url || null : null,
+      instructions: "Saved locally. Submit TID now and it will sync when the local worker is online.",
+      manual_available: true,
+    };
+    setCheckout(local);
+    setStatus(local.status);
+    upsertLocalPayment(user.id, {
+      id: local.order_id,
+      provider: local.provider,
+      amount: local.amount,
+      currency: local.currency,
+      status: local.status,
+      created_at: new Date().toISOString(),
+      paid_at: null,
+    });
+    return local;
+  }, [checkout, config.amount, config.card_checkout_url, config.currency, method, user.id]);
+
+  const submitTid = async () => {
+    const sender = senderNumber.trim();
+    const tid = transactionId.trim();
+    if (!sender || !tid) {
+      setMessage("Enter your sender account/number and Transaction ID (TID).");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
     try {
-      const result = await api.createCheckout(providerId);
-      setCheckout(result);
-      setStatus(result.status);
-      if (result.checkout_url) {
-        window.open(result.checkout_url, "_blank", "noopener,noreferrer");
+      const current = await ensureOrder();
+      const payload = { sender_number: sender, transaction_id: tid, note: note.trim() };
+      if (await api.ping()) {
+        const saved = await api.submitManualPayment(current.order_id, payload);
+        setOrder(saved);
+        setStatus(saved.status);
+        upsertLocalPayment(user.id, saved);
+        setMessage("TID submitted for review. Pro activates after admin approval or verified webhook.");
+      } else {
+        const localOrder: PaymentOrder = {
+          id: current.order_id,
+          provider: current.provider,
+          amount: current.amount,
+          currency: current.currency,
+          status: "pending",
+          sender_number: sender,
+          transaction_id: tid,
+          review_note: note.trim() || "Awaiting worker sync/admin review.",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          paid_at: null,
+        };
+        upsertLocalPayment(user.id, localOrder);
+        setOrder(localOrder);
+        setStatus("pending");
+        setMessage("Saved locally in Cloud Mode. It will sync for admin review when the worker is online.");
       }
     } catch (e: any) {
-      setErr(e?.message || "Could not start checkout.");
+      setMessage(e?.message || "Could not submit payment details. No charge was made.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
+  const openCardCheckout = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const current = await ensureOrder();
+      const url = current.checkout_url || config.card_checkout_url;
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+        setMessage("Card gateway opened in a new tab. If your card app paid via Raast/IBFT to JazzCash, submit the TID below.");
+      } else {
+        setMessage("No card gateway URL is configured. Use Raast/IBFT card transfer to the JazzCash account below and submit your TID.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const methodInstruction = method === "card"
+    ? "Pay by debit card gateway if configured, or transfer instantly via Raast/IBFT from your card/bank app to the JazzCash account/IBAN below, then submit the TID."
+    : `${providerLabel(method)} users can transfer directly to this JazzCash / Raast IBAN instantly, then submit the Transaction ID (TID) for approval.`;
+
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <section className="modal payment-modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="panel-head">
           <div>
             <h2>Upgrade to Pro</h2>
-            <p className="muted">Choose a Pakistani local payment method. No charge is made by this panel itself.</p>
+            <p className="muted">Rs. {config.amount.toLocaleString()}/month. Pay via JazzCash, EasyPaisa, NayaPay, or Debit Card.</p>
           </div>
           <button className="btn ghost" onClick={onClose}>Close</button>
         </div>
 
-        <div className="checkout-summary">
-          <div>
-            <strong>Pro subscription</strong>
-            <div className="muted small">No watermark · HD exports · all subtitle styles</div>
-          </div>
-          <div className="checkout-price">Rs. 2,000<span className="muted small"> / month</span></div>
-        </div>
-
-        {err && <div className="error banner">{err}</div>}
-        {notice && <div className="soft-notice">{notice}</div>}
-        {loading && <div className="muted">Loading payment methods…</div>}
-
-        <div className="provider-grid">
-          {providers.map((p) => (
+        <div className="pay-tabs" role="tablist" aria-label="Payment methods">
+          {METHODS.map((m) => (
             <button
-              key={p.id}
-              className={`provider-card ${p.enabled ? "ready" : ""}`}
-              disabled={!p.enabled || busy !== null}
-              title={p.detail}
-              onClick={() => startCheckout(p.id)}
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={method === m.id}
+              className={`pay-tab ${method === m.id ? "active" : ""}`}
+              onClick={() => { setMethod(m.id); setMessage(null); }}
             >
-              <strong>{p.label}</strong>
-              <span className="muted small">{p.enabled ? "Ready" : "Not configured yet"}</span>
-              <span className="muted small">{p.detail}</span>
+              {m.label}
             </button>
           ))}
         </div>
 
-        {checkout && (
-          <div className="checkout-status">
-            <div className="row between">
-              <strong>Order {checkout.order_id}</strong>
-              <span className={`status ${status || "pending"}`}>{status || "pending"}</span>
-            </div>
-            <p className="muted small">{checkout.instructions}</p>
-            {checkout.checkout_url && (
-              <a className="btn primary" href={checkout.checkout_url} target="_blank" rel="noreferrer">
-                Open payment page again
-              </a>
-            )}
-            <button className="btn ghost" onClick={() => refreshStatus(checkout.order_id).catch((e: any) => setErr(e?.message || "Refresh failed"))}>
-              Refresh status
+        <div className="payment-destination">
+          <div className="row between wrap">
+            <strong>Destination JazzCash account</strong>
+            <span className="muted small">All methods settle here</span>
+          </div>
+          <div className="copy-row">
+            <div><div className="muted small">Account title</div><div>{config.account_title || "Set NEXT_PUBLIC_ACCOUNT_TITLE"}</div></div>
+            <CopyButton value={config.account_title} label="Copy" />
+          </div>
+          <div className="copy-row">
+            <div><div className="muted small">JazzCash number</div><div>{config.jazzcash_number || "Set NEXT_PUBLIC_JAZZCASH_NUMBER"}</div></div>
+            <CopyButton value={config.jazzcash_number} label="Copy" />
+          </div>
+          <div className="copy-row">
+            <div><div className="muted small">JazzCash / Raast IBAN</div><div className="mono">{config.jazzcash_iban || "Set NEXT_PUBLIC_JAZZCASH_IBAN"}</div></div>
+            <CopyButton value={config.jazzcash_iban} label="Copy" />
+          </div>
+          <p className="muted small">{methodInstruction}</p>
+        </div>
+
+        {method === "card" && (
+          <div className="card-actions">
+            <button className="btn primary" type="button" disabled={busy} onClick={openCardCheckout}>
+              {config.card_checkout_url ? "Open card checkout" : "Use card transfer + TID"}
             </button>
-            {status === "paid" && <div className="success">Payment verified. Pro is active.</div>}
-            {status === "failed" && <div className="warn-box">Payment was not completed. Your plan was not changed.</div>}
+            <div className="muted small">Gateway checkout is used when `NEXT_PUBLIC_CARD_CHECKOUT_URL` / backend card checkout is configured; otherwise use Raast/IBFT + TID.</div>
           </div>
         )}
 
-        <p className="muted small">
-          Pro access is activated only by a signed webhook from the configured provider. Demo plan buttons elsewhere in the app do not charge money.
-        </p>
+        <div className="manual-form">
+          <label className="field">
+            <span>Sender account / number</span>
+            <input value={senderNumber} onChange={(e) => setSenderNumber(e.target.value)} placeholder={method === "card" ? "Card/bank sender reference" : `${providerLabel(method)} number`} />
+          </label>
+          <label className="field">
+            <span>Transaction ID (TID)</span>
+            <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Enter TID / reference" />
+          </label>
+          <label className="field">
+            <span>Note (optional)</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Any detail for admin review" />
+          </label>
+          <button className="btn primary" type="button" disabled={busy} onClick={submitTid}>
+            {busy ? "Submitting…" : "Submit for verification"}
+          </button>
+        </div>
+
+        {message && <div className="soft-notice">{message}</div>}
+
+        {(checkout || order) && (
+          <div className="checkout-status">
+            <div className="row between">
+              <strong>Order {(order?.id || checkout?.order_id || "").slice(0, 12)}</strong>
+              <span className={`status ${status || order?.status || "pending"}`}>{status || order?.status || "pending"}</span>
+            </div>
+            <div className="muted small">Method: {providerLabel(order?.provider || checkout?.provider || method)}. Admin approval or verified webhook activates Pro.</div>
+            {checkout?.checkout_url && (
+              <a className="btn ghost" href={checkout.checkout_url} target="_blank" rel="noreferrer">Open gateway again</a>
+            )}
+          </div>
+        )}
+
+        <p className="muted small">Manual submissions are saved locally on Vercel and synced to backend SQLite when the worker is online. No broken 511/fetch error is shown if the worker is offline.</p>
       </section>
     </div>
   );

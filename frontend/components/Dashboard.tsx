@@ -17,6 +17,7 @@ import {
   offlineYoutubeVideo,
   saveVideos,
 } from "@/lib/localData";
+import { loadLocalPayments, mergeLocalPayments, saveLocalPayments } from "@/lib/paymentStore";
 import { DashboardStats, User, Video } from "@/lib/types";
 import AuthScreen from "./AuthScreen";
 import UploadPanel from "./UploadPanel";
@@ -79,6 +80,38 @@ function Workspace({ user, onUserChange }: WorkspaceProps) {
       }
       try {
         next = mergeVideos(next, await api.videos());
+      } catch {}
+
+      // Sync locally submitted manual payments and activate Pro if any are approved.
+      try {
+        const localPayments = loadLocalPayments(activeUser.id);
+        const remotePayments: typeof localPayments = [];
+        for (const payment of localPayments) {
+          try {
+            if (payment.sender_number && payment.transaction_id) {
+              const syncedPayment = await api.syncManualPayment({
+                order_id: payment.id,
+                provider: payment.provider,
+                sender_number: payment.sender_number,
+                transaction_id: payment.transaction_id,
+                note: payment.review_note || "",
+                amount: payment.amount,
+                currency: payment.currency,
+              });
+              remotePayments.push(syncedPayment);
+              continue;
+            }
+          } catch {}
+          try {
+            remotePayments.push(await api.paymentOrder(payment.id));
+          } catch {}
+        }
+        const merged = mergeLocalPayments(localPayments, remotePayments);
+        saveLocalPayments(activeUser.id, merged);
+        if (merged.some((p) => p.status === "paid")) {
+          const updated = setDemoPlan("pro");
+          if (updated) onUserChange(updated);
+        }
       } catch {}
     }
 
@@ -188,7 +221,7 @@ function Workspace({ user, onUserChange }: WorkspaceProps) {
     const updated = setDemoPlan("pro");
     if (updated) onUserChange(updated);
     setCheckoutOpen(false);
-    setNotice("Pro demo activated. No live payment was processed.");
+    setNotice("Payment approved. Pro is now active on this account.");
     void loadState();
   }, [loadState, onUserChange]);
 
@@ -306,7 +339,7 @@ function Workspace({ user, onUserChange }: WorkspaceProps) {
       </main>
 
       {checkoutOpen && (
-        <CheckoutPanel onClose={() => setCheckoutOpen(false)} onPaid={onCheckoutPaid} />
+        <CheckoutPanel user={user} onClose={() => setCheckoutOpen(false)} onPaid={onCheckoutPaid} />
       )}
     </div>
   );

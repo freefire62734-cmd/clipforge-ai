@@ -53,6 +53,13 @@ class Settings:
     card_webhook_secret: str = os.getenv("CARD_WEBHOOK_SECRET", "").strip()
     card_webhook_header: str = os.getenv("CARD_WEBHOOK_HEADER", "X-ClipForge-Signature").strip()
 
+    # Manual payment review / admin. Users submit TIDs for JazzCash/EasyPaisa/NayaPay/Card;
+    # admin reviews them and approves Pro.
+    admin_password: str = os.getenv("ADMIN_PASSWORD", "").strip()
+    jazzcash_number: str = os.getenv("JAZZCASH_NUMBER", "").strip()
+    jazzcash_iban: str = os.getenv("JAZZCASH_IBAN", "").strip()
+    account_title: str = os.getenv("ACCOUNT_TITLE", "").strip()
+
     ytdlp_cookies_file: str = os.getenv("YTDLP_COOKIES_FILE", "").strip()
     ytdlp_cookies_from_browser: str = os.getenv("YTDLP_COOKIES_FROM_BROWSER", "").strip()
     youtube_max_file_mb: int = int(os.getenv("YOUTUBE_MAX_FILE_MB", "500"))

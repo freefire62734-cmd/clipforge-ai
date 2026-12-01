@@ -103,6 +103,11 @@ class PaymentOrder(Base):
     provider_ref: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     request_payload: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
     response_payload: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    # Manual verification fields (JazzCash/EasyPaisa/NayaPay/Card TID submission).
+    sender_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    transaction_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

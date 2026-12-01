@@ -26,6 +26,8 @@ class ProviderInfo:
     label: str
     enabled: bool
     detail: str
+    manual_available: bool = True
+    checkout_available: bool = False
 
 
 @dataclass
@@ -76,10 +78,17 @@ class PaymentProvider(ABC):
 
     def info(self) -> ProviderInfo:
         if self.enabled:
-            detail = "Ready. Payments are activated only by a verified webhook."
+            detail = "Instant gateway checkout is configured. Manual TID verification is also available."
         else:
-            detail = "Set CHECKOUT_URL and WEBHOOK_SECRET in backend/.env, then restart."
-        return ProviderInfo(id=self.id, label=self.label, enabled=self.enabled, detail=detail)
+            detail = "Submit your TID for manual verification, or configure a hosted checkout gateway."
+        return ProviderInfo(
+            id=self.id,
+            label=self.label,
+            enabled=self.enabled,
+            detail=detail,
+            manual_available=True,
+            checkout_available=self.enabled,
+        )
 
     def create_checkout(self, *, order_id: str, amount: int, currency: str) -> CheckoutResult:
         if not self.enabled:

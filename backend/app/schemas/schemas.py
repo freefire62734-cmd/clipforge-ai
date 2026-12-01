@@ -110,6 +110,8 @@ class PaymentProviderOut(BaseModel):
     label: str
     enabled: bool
     detail: str
+    manual_available: bool = True
+    checkout_available: bool = False
 
 
 class CheckoutRequest(BaseModel):
@@ -124,6 +126,7 @@ class CheckoutOut(BaseModel):
     status: str
     checkout_url: str | None = None
     instructions: str = ""
+    manual_available: bool = True
 
 
 class PaymentOrderOut(BaseModel):
@@ -132,7 +135,12 @@ class PaymentOrderOut(BaseModel):
     amount: int
     currency: str
     status: str
+    sender_number: str | None = None
+    transaction_id: str | None = None
+    review_note: str | None = None
     created_at: datetime
+    updated_at: datetime | None = None
+    reviewed_at: datetime | None = None
     paid_at: datetime | None = None
 
     class Config:
@@ -143,4 +151,38 @@ class PaymentWebhookOut(BaseModel):
     ok: bool
     order_id: str | None = None
     status: str
+    message: str = ""
+
+
+class ManualPaymentRequest(BaseModel):
+    sender_number: str = Field(..., min_length=3, max_length=120)
+    transaction_id: str = Field(..., min_length=3, max_length=120)
+    note: str = Field("", max_length=500)
+
+
+class ManualPaymentSyncRequest(ManualPaymentRequest):
+    order_id: str | None = Field(None, min_length=8, max_length=64)
+    provider: str = Field(..., min_length=2, max_length=30)
+    amount: int | None = Field(None, ge=1)
+    currency: str = Field("PKR", min_length=3, max_length=3)
+
+
+class PaymentConfigOut(BaseModel):
+    jazzcash_number: str = ""
+    jazzcash_iban: str = ""
+    account_title: str = ""
+    card_checkout_url: str = ""
+    amount: int
+    currency: str = "PKR"
+
+
+class AdminPaymentOrderOut(PaymentOrderOut):
+    user_email: str
+    user_name: str
+    user_plan: str
+
+
+class AdminApproveOut(BaseModel):
+    ok: bool
+    order: AdminPaymentOrderOut
     message: str = ""

@@ -1,4 +1,4 @@
-import { Checkout, DashboardStats, PaymentOrder, PaymentProvider, User, Video } from "./types";
+import { AdminPaymentOrder, Checkout, DashboardStats, PaymentConfig, PaymentOrder, PaymentProvider, User, Video } from "./types";
 
 const configuredUrl = (process.env.NEXT_PUBLIC_API_URL || "").trim();
 const apiPort = (process.env.NEXT_PUBLIC_API_PORT || "8002").trim();
@@ -179,6 +179,7 @@ export const api = {
   clipUrl: (clipId: string, kind: "preview" | "download") => `${API_BASE}/api/clips/${clipId}/${kind}`,
   deleteVideo: (id: string) => req<{ ok: boolean }>(`/api/videos/${id}`, { method: "DELETE" }, 5000),
   paymentProviders: () => req<PaymentProvider[]>("/api/payments/providers", undefined, 5000),
+  paymentConfig: () => req<PaymentConfig>("/api/payments/config", undefined, 5000),
   createCheckout: (provider: string) =>
     req<Checkout>("/api/payments/checkout", {
       method: "POST",
@@ -186,4 +187,31 @@ export const api = {
       body: JSON.stringify({ provider }),
     }, 10000),
   paymentOrder: (orderId: string) => req<PaymentOrder>(`/api/payments/orders/${orderId}`, undefined, 5000),
+  submitManualPayment: (orderId: string, payload: { sender_number: string; transaction_id: string; note?: string }) =>
+    req<PaymentOrder>(`/api/payments/orders/${orderId}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }, 10000),
+  syncManualPayment: (payload: { order_id?: string; provider: string; sender_number: string; transaction_id: string; note?: string; amount?: number; currency?: string }) =>
+    req<PaymentOrder>("/api/payments/manual-sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }, 10000),
+  adminLogin: (password: string) =>
+    req<{ ok: boolean }>("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }, 10000),
+  adminPayments: (password: string) =>
+    req<AdminPaymentOrder[]>("/api/admin/payments", {
+      headers: { "X-Admin-Password": password },
+    }, 10000),
+  adminApprovePayment: (orderId: string, password: string) =>
+    req<{ ok: boolean; order: AdminPaymentOrder; message: string }>(`/api/admin/payments/${orderId}/approve`, {
+      method: "POST",
+      headers: { "X-Admin-Password": password },
+    }, 10000),
 };
